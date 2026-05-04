@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# НАБЛЮДЕКС Landing + Admin (Next.js)
 
-## Getting Started
+Продажный лендинг на Next.js с белой темой, SSR/SEO, формой заявки и админкой.
 
-First, run the development server:
+## Что реализовано
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- Sticky хедер с логотипом, меню и выпадающим `Домофоны`.
+- Плавный скролл к нужным секциям.
+- Горизонтальные карточки товаров со свайпом/скроллом влево и сортировкой по цене.
+- Избранные товары (кнопка "Понравилось") с отображением миниатюр в форме заявки.
+- Форма заявки: обязательный телефон (с маской), Telegram, email, имя, комментарий.
+- Простая капча, чекбокс согласия, модалка "Спасибо, заявка принята".
+- Отправка заявки в Telegram-бота (включая выбранные товары, дату, UTM, контакты).
+- Футер с полной контактной информацией.
+- Блоки "Преимущества" и FAQ.
+- Юридические тексты в модалках.
+- Админка `/admin`:
+  - логин/пароль (через env)
+  - редактирование всего контента, SEO, контактов
+  - визуальный редактор юридических модалок
+  - CRUD категорий и карточек товаров
+  - drag-and-drop порядок категорий/товаров
+  - загрузка изображений в Supabase Storage
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Технологии
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Next.js (App Router, TypeScript)
+- Supabase (Postgres + Storage)
+- Telegram Bot API
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Запуск
 
-## Learn More
+1. Установить зависимости:
+   ```bash
+   npm install
+   ```
+2. Создать `.env.local` на основе `.env.example`.
+3. В Supabase выполнить SQL из `supabase/schema.sql`.
+4. Запустить dev:
+   ```bash
+   npm run dev
+   ```
+5. Открыть:
+   - сайт: `http://localhost:3000`
+   - админка: `http://localhost:3000/admin/login`
 
-To learn more about Next.js, take a look at the following resources:
+## Деплой на Vercel
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Подключить репозиторий к Vercel.
+2. Добавить все переменные из `.env.example` в Vercel Project Settings.
+3. Выполнить `supabase/schema.sql` в проекте Supabase.
+4. Убедиться, что bucket `products` создан и публичный.
