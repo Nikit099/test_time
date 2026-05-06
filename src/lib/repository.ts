@@ -1,10 +1,12 @@
 import { cloneDefaultSiteData, defaultSiteData } from "@/lib/default-data";
+import { env } from "@/lib/env";
 import { getSupabaseAdminClient, getSupabasePublicClient } from "@/lib/supabase";
 import { Category, Product, SiteContent, SiteData } from "@/lib/types";
 
 const CONTENT_TABLE = "site_content";
 const CATEGORIES_TABLE = "categories";
 const PRODUCTS_TABLE = "products";
+const DEFAULT_SIGNED_URL_TTL = 60 * 60 * 24 * 30;
 
 function normalizeCategory(input: Partial<Category>): Category {
   return {
@@ -30,9 +32,87 @@ function normalizeProduct(input: Partial<Product>): Product {
   };
 }
 
+function parseSupabasePublicObjectUrl(url: string): { bucket: string; path: string } | null {
+  if (!env.supabaseUrl || !url.startsWith(env.supabaseUrl)) {
+    return null;
+  }
+
+  const marker = "/storage/v1/object/public/";
+  const markerIndex = url.indexOf(marker);
+  if (markerIndex === -1) {
+    return null;
+  }
+
+  const payload = url.slice(markerIndex + marker.length);
+  const slashIndex = payload.indexOf("/");
+  if (slashIndex <= 0) {
+    return null;
+  }
+
+  const bucket = payload.slice(0, slashIndex);
+  const pathWithQuery = payload.slice(slashIndex + 1);
+  const path = pathWithQuery.split("?")[0];
+
+  if (!path) {
+    return null;
+  }
+
+  return {
+    bucket,
+    path: decodeURIComponent(path),
+  };
+}
+
+async function resolveProductImageUrls(products: Product[]): Promise<Product[]> {
+  const supabase = getSupabaseAdminClient();
+  if (!supabase) {
+    return products;
+  }
+
+  const publicBucketCandidates = new Set<string>();
+  const { data: buckets } = await supabase.storage.listBuckets();
+  (buckets ?? []).forEach((bucket) => {
+    if (bucket.public) {
+      publicBucketCandidates.add(bucket.id);
+    }
+  });
+
+  return Promise.all(
+    products.map(async (product) => {
+      const images = await Promise.all(
+        product.images.map(async (url) => {
+          const parsed = parseSupabasePublicObjectUrl(url);
+          if (!parsed) {
+            return url;
+          }
+
+          if (publicBucketCandidates.has(parsed.bucket)) {
+            return url;
+          }
+
+          const { data, error } = await supabase.storage
+            .from(parsed.bucket)
+            .createSignedUrl(parsed.path, DEFAULT_SIGNED_URL_TTL);
+
+          if (error || !data?.signedUrl) {
+            return url;
+          }
+
+          return data.signedUrl;
+        }),
+      );
+
+      return {
+        ...product,
+        images,
+      };
+    }),
+  );
+}
+
 export async function getSiteData(): Promise<SiteData> {
   const fallback = cloneDefaultSiteData();
-  const supabase = getSupabasePublicClient();
+  const supabase = getSupabaseAdminClient() ?? getSupabasePublicClient();
 
   if (!supabase) {
     return fallback;
@@ -80,10 +160,12 @@ export async function getSiteData(): Promise<SiteData> {
             }),
           );
 
+    const resolvedProducts = await resolveProductImageUrls(loadedProducts);
+
     return {
       content: loadedContent,
       categories: loadedCategories,
-      products: loadedProducts,
+      products: resolvedProducts,
     };
   } catch {
     return fallback;

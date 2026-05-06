@@ -8,8 +8,8 @@ export const metadata: Metadata = {
   title: "НАБЛЮДЕКС",
   description: "Системы видеонаблюдения под ключ",
   icons: {
-    icon: "/logo.jpg",
-    shortcut: "/logo.jpg",
+    icon: "/favicon.ico",
+    shortcut: "/favicon.ico",
     apple: "/logo.jpg",
   },
 };

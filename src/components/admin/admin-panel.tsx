@@ -47,6 +47,10 @@ function moveArray<T>(list: T[], fromIndex: number, toIndex: number): T[] {
   return copy;
 }
 
+function isPlaceholderImage(url: string): boolean {
+  return url.includes("/placeholders/");
+}
+
 function RichEditor({
   value,
   onChange,
@@ -210,29 +214,69 @@ export function AdminPanel({ initialData }: AdminPanelProps) {
   };
 
   const uploadImage = async (event: ChangeEvent<HTMLInputElement>, productId: string) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(event.target.files ?? []);
+    if (!files.length) return;
 
-    const body = new FormData();
-    body.append("file", file);
-    const response = await fetch("/api/admin/upload", {
-      method: "POST",
-      body,
-    });
+    setBusy(true);
+    setStatus("");
 
-    const payload = (await response.json()) as { url?: string; error?: string };
-    if (!response.ok || !payload.url) {
-      setStatus(payload.error || "Загрузка не удалась");
-      return;
+    try {
+      const uploadedUrls: string[] = [];
+
+      for (const file of files) {
+        const body = new FormData();
+        body.append("file", file);
+
+        const response = await fetch("/api/admin/upload", {
+          method: "POST",
+          body,
+        });
+
+        const payload = (await response.json()) as { url?: string; error?: string };
+        if (!response.ok || !payload.url) {
+          setStatus(payload.error || "Загрузка не удалась");
+          continue;
+        }
+
+        uploadedUrls.push(payload.url);
+      }
+
+      if (!uploadedUrls.length) {
+        return;
+      }
+
+      const currentProduct = products.find((item) => item.id === productId);
+      if (!currentProduct) {
+        setStatus("Товар не найден");
+        return;
+      }
+
+      const updatedProduct: Product = {
+        ...currentProduct,
+        images: currentProduct.images.every((url) => isPlaceholderImage(url))
+          ? uploadedUrls
+          : [...currentProduct.images, ...uploadedUrls],
+      };
+
+      setProducts((prev) => prev.map((item) => (item.id === productId ? updatedProduct : item)));
+
+      const saveResponse = await fetch("/api/admin/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updatedProduct),
+      });
+
+      if (!saveResponse.ok) {
+        setStatus("Фото загружены, но товар не сохранен. Нажмите «Сохранить товар».");
+        return;
+      }
+
+      setStatus(`Загружено фото: ${uploadedUrls.length}. Товар сохранен.`);
+      router.refresh();
+    } finally {
+      event.target.value = "";
+      setBusy(false);
     }
-
-    setProducts((prev) =>
-      prev.map((product) =>
-        product.id === productId ? { ...product, images: [...product.images, payload.url as string] } : product,
-      ),
-    );
-
-    setStatus("Изображение загружено, сохраните товар");
   };
 
   const handleLogout = async () => {
@@ -881,7 +925,7 @@ export function AdminPanel({ initialData }: AdminPanelProps) {
                       </button>
                       <label className={styles.uploadLabel}>
                         Загрузить файл
-                        <input type="file" accept="image/*" onChange={(e) => uploadImage(e, product.id)} />
+                        <input type="file" accept="image/*" multiple onChange={(e) => uploadImage(e, product.id)} />
                       </label>
                     </div>
                   </div>

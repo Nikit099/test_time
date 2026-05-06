@@ -2,7 +2,11 @@ import { env } from "@/lib/env";
 import { LeadPayload } from "@/lib/types";
 
 export async function sendLeadToTelegram(payload: LeadPayload): Promise<void> {
-  if (!env.telegramBotToken || !env.telegramChatId) {
+  const chatIds = Array.from(
+    new Set([env.telegramChatId, env.telegramChatIdAdmin].map((id) => id.trim()).filter(Boolean)),
+  );
+
+  if (!env.telegramBotToken || !chatIds.length) {
     throw new Error("TELEGRAM_NOT_CONFIGURED");
   }
 
@@ -33,21 +37,28 @@ export async function sendLeadToTelegram(payload: LeadPayload): Promise<void> {
     `<b>UTM campaign:</b> ${payload.utmCampaign || "-"}`,
   ].join("\n");
 
-  const response = await fetch(`https://api.telegram.org/bot${env.telegramBotToken}/sendMessage`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      chat_id: env.telegramChatId,
-      text,
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-    }),
-  });
+  const failures: string[] = [];
 
-  if (!response.ok) {
-    const message = await response.text();
-    throw new Error(`TELEGRAM_SEND_FAILED: ${message}`);
+  for (const chatId of chatIds) {
+    const response = await fetch(`https://api.telegram.org/bot${env.telegramBotToken}/sendMessage`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+      }),
+    });
+
+    if (!response.ok) {
+      failures.push(`${chatId}: ${await response.text()}`);
+    }
+  }
+
+  if (failures.length === chatIds.length) {
+    throw new Error(`TELEGRAM_SEND_FAILED: ${failures.join(" | ")}`);
   }
 }

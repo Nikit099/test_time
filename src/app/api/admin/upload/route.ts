@@ -3,6 +3,8 @@ import { requireAdmin } from "@/lib/api-auth";
 import { env } from "@/lib/env";
 import { getSupabaseAdminClient } from "@/lib/supabase";
 
+const DEFAULT_SIGNED_URL_TTL = 60 * 60 * 24 * 30;
+
 export async function POST(request: Request) {
   const denied = await requireAdmin();
   if (denied) return denied;
@@ -32,7 +34,11 @@ export async function POST(request: Request) {
     const path = `products/${Date.now()}-${crypto.randomUUID()}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    const { error } = await supabase.storage.from(env.supabaseBucket).upload(path, buffer, {
+    const bucketId = env.supabaseBucket || "products";
+    const { data: bucketData } = await supabase.storage.getBucket(bucketId);
+    const bucketIsPublic = Boolean(bucketData?.public);
+
+    const { error } = await supabase.storage.from(bucketId).upload(path, buffer, {
       contentType: file.type,
       upsert: false,
     });
@@ -41,8 +47,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    const { data } = supabase.storage.from(env.supabaseBucket).getPublicUrl(path);
-    return NextResponse.json({ ok: true, url: data.publicUrl });
+    if (bucketIsPublic) {
+      const { data } = supabase.storage.from(bucketId).getPublicUrl(path);
+      return NextResponse.json({ ok: true, url: data.publicUrl });
+    }
+
+    const { data: signed, error: signedError } = await supabase.storage
+      .from(bucketId)
+      .createSignedUrl(path, DEFAULT_SIGNED_URL_TTL);
+
+    if (signedError || !signed?.signedUrl) {
+      return NextResponse.json({ error: signedError?.message || "SIGNED_URL_FAILED" }, { status: 500 });
+    }
+
+    return NextResponse.json({ ok: true, url: signed.signedUrl });
   } catch (error) {
     const message = error instanceof Error ? error.message : "UPLOAD_FAILED";
     return NextResponse.json({ error: message }, { status: 500 });

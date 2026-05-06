@@ -9,6 +9,7 @@ export const env = {
   supabaseBucket: readEnv("SUPABASE_STORAGE_BUCKET", "products"),
   telegramBotToken: readEnv("TELEGRAM_BOT_TOKEN"),
   telegramChatId: readEnv("TELEGRAM_CHAT_ID"),
+  telegramChatIdAdmin: readEnv("TELEGRAM_CHAT_ID_ADMIN"),
   adminLogin: readEnv("ADMIN_LOGIN", "admin23"),
   adminPassword: readEnv("ADMIN_PASSWORD", "admin23"),
   adminSessionSecret: readEnv("ADMIN_SESSION_SECRET", "change-this-secret"),

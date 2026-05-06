@@ -35,6 +35,24 @@ function getCategoryNameMap(categories: Category[]): Record<string, string> {
   }, {});
 }
 
+function getValidImages(product: Product): string[] {
+  return product.images.map((url) => url.trim()).filter(Boolean);
+}
+
+function isPlaceholderImage(url: string): boolean {
+  return url.includes("/placeholders/");
+}
+
+function getDisplayImages(product: Product): string[] {
+  const images = getValidImages(product);
+  const realImages = images.filter((url) => !isPlaceholderImage(url));
+  if (realImages.length) {
+    const placeholders = images.filter((url) => isPlaceholderImage(url));
+    return [...realImages, ...placeholders];
+  }
+  return images;
+}
+
 export function LandingPage({ initialData }: LandingPageProps) {
   const { content, categories, products } = initialData;
   const [activeCategory, setActiveCategory] = useState<string>(() => getLeafCategories(categories)[0]?.slug ?? "");
@@ -127,7 +145,7 @@ export function LandingPage({ initialData }: LandingPageProps) {
   };
 
   const cycleImage = (product: Product, direction: "next" | "prev") => {
-    const total = product.images.length;
+    const total = getDisplayImages(product).length;
     if (total <= 1) return;
 
     setImageIndex((prev) => {
@@ -138,9 +156,10 @@ export function LandingPage({ initialData }: LandingPageProps) {
   };
 
   const currentImage = (product: Product): string => {
-    if (!product.images.length) return "/placeholders/camera.svg";
+    const images = getDisplayImages(product);
+    if (!images.length) return "/placeholders/camera.svg";
     const idx = imageIndex[product.id] ?? 0;
-    return product.images[idx] || product.images[0];
+    return images[idx] || images[0];
   };
 
   const submitLead = async (event: FormEvent<HTMLFormElement>) => {
@@ -362,21 +381,23 @@ export function LandingPage({ initialData }: LandingPageProps) {
             <div className={styles.cardsRow}>
               {activeProducts.map((product) => {
                 const selected = selectedIds.includes(product.id);
+                const displayImages = getDisplayImages(product);
                 const img = currentImage(product);
 
                 return (
                   <article key={product.id} className={styles.productCard}>
                     <div className={styles.imageWrap}>
-                      <Image
+                      <img
                         src={img}
                         alt={product.title}
-                        fill
-                        sizes="(max-width: 760px) 86vw, 330px"
                         className={styles.productImage}
-                        unoptimized
+                        loading="lazy"
+                        onError={(event) => {
+                          event.currentTarget.src = "/placeholders/camera.svg";
+                        }}
                       />
 
-                      {product.images.length > 1 && (
+                      {displayImages.length > 1 && (
                         <>
                           <button
                             type="button"
